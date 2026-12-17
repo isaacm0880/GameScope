@@ -58,7 +58,7 @@ Configure the bot through an interactive Discord menu.
 
 **Permissions:** Users with Discord's **Administrator** permission can access settings by default. Administrators can add up to ten additional roles to grant settings access; clearing the role selection restores administrator-only access. Only administrators can grant roles settings access.
 
-**Presence is global:** Administrators and authorised settings roles in any server using the bot can change its presence for all servers.
+**Presence is global and operator-only:** The presence button is available only to the configured operator in the configured management server, provided they also have settings access. Both IDs must be configured; otherwise Discord presence editing is disabled. Other settings remain server-local.
 
 ## Self-hosting with Docker
 
@@ -82,6 +82,8 @@ Create a `.env` file in the repository directory:
 ```dotenv
 DISCORD_TOKEN=YOUR_DISCORD_BOT_TOKEN
 DISCORD_GUILD_ID=
+MANAGEMENT_GUILD_ID=
+MANAGEMENT_USER_ID=
 STEAM_COUNTRY=gb
 STEAM_LANGUAGE=english
 CACHE_SECONDS=900
@@ -89,6 +91,8 @@ LOG_LEVEL=INFO
 ```
 
 `DISCORD_GUILD_ID` is optional: specify a single server ID for faster command sync, which means others dont sync, or leave blank for global commands. For cases where you only run the bot in one server `HTTP_TIMEOUT_SECONDS` is also supported (default: `12`).
+
+Set `MANAGEMENT_GUILD_ID` to your management server ID and `MANAGEMENT_USER_ID` to your Discord user ID. Leave `DISCORD_GUILD_ID` blank for public global commands. Review any previously saved global presence before public launch.
 
 ### 3. Invite the bot
 
@@ -142,6 +146,11 @@ Issues and pull requests are welcome. Include reproduction steps, the relevant S
 - [discord.py](https://discordpy.readthedocs.io/)
 
 GameScope is an independent project and is not officially affiliated with Valve, Steam, ProtonDB or PCGamingWiki.
+
+## Public bot policies
+
+- [Terms of Service](TERMS_OF_SERVICE.md)
+- [Privacy Policy](PRIVACY_POLICY.md)
 
 ## License
 

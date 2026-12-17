@@ -425,6 +425,14 @@ def moderator(interaction):
     allowed = options(interaction).get("settings_roles", [])
     return p.administrator or any(r.id in allowed for r in interaction.user.roles)
 
+def presence_allowed(guild_id, user_id):
+    return bool(config.MANAGEMENT_GUILD_ID and config.MANAGEMENT_USER_ID
+                and guild_id == config.MANAGEMENT_GUILD_ID
+                and user_id == config.MANAGEMENT_USER_ID)
+
+def can_manage_presence(interaction):
+    return presence_allowed(interaction.guild_id, interaction.user.id) and moderator(interaction)
+
 def customise(interaction, embed, appid=None):
     o = options(interaction)
     embed.colour = discord.Colour(int(o["colour"][1:], 16))
@@ -435,6 +443,8 @@ class SettingsMenu(discord.ui.View):
     def __init__(self, guild_id, user_id):
         super().__init__(timeout=600)
         self.guild_id, self.user_id = guild_id, user_id
+        if not presence_allowed(guild_id, user_id):
+            self.remove_item(self.presence)
 
     async def interaction_check(self, interaction):
         if interaction.guild_id != self.guild_id or interaction.user.id != self.user_id or not moderator(interaction):
@@ -484,14 +494,14 @@ class SettingsMenu(discord.ui.View):
 
     @discord.ui.button(label="Bot presence", style=discord.ButtonStyle.secondary, row=1)
     async def presence(self, interaction, button):
-        if not moderator(interaction):
-            await interaction.response.send_message("Only administrators and authorised settings roles can change presence.", ephemeral=True)
+        if not can_manage_presence(interaction):
+            await interaction.response.send_message("Presence is restricted to the configured bot operator.", ephemeral=True)
             return
         await interaction.response.send_message(embed=presence_embed(), view=PresenceMenu(self.guild_id, self.user_id), ephemeral=True)
 
     @discord.ui.button(label="Colour", style=discord.ButtonStyle.secondary)
     async def colour(self, interaction, button):
-        await interaction.response.send_modal(ColourModal(self.guild_id))
+        await interaction.response.send_modal(ColourModal(self.guild_id, self.user_id))
 
 
 class SubMenu(discord.ui.View):
@@ -559,7 +569,7 @@ class AccessMenu(SubMenu):
 
 def presence_embed():
     p = settings.get(0)
-    e = discord.Embed(title="GameScope presence", description="Global bot presence · Authorised Members Only. Changes affect every server using this bot; administrators and authorised settings roles in any server can change it.", colour=0xB45D1F)
+    e = discord.Embed(title="GameScope presence", description="Global bot presence · Authorised Members Only. Changes affect every server using this bot; only the configured bot operator can change it.", colour=0xB45D1F)
     e.add_field(name="Status", value=p["presence_status"].title(), inline=True)
     e.add_field(name="Activity", value=p["presence_type"].title() if p["presence_enabled"] else "Disabled", inline=True)
     e.add_field(name="Text", value=p["presence_text"] or "None", inline=False)
@@ -570,7 +580,7 @@ class PresenceTextModal(discord.ui.Modal, title="Activity text"):
     activity_text = discord.ui.TextInput(label="Activity text", placeholder="Steam games", max_length=120)
 
     async def on_submit(self, interaction):
-        if not moderator(interaction):
+        if not can_manage_presence(interaction):
             await interaction.response.send_message("Not authorised.", ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
@@ -586,12 +596,15 @@ class PresenceTextModal(discord.ui.Modal, title="Activity text"):
 
 class PresenceMenu(SubMenu):
     async def interaction_check(self, interaction):
-        if not moderator(interaction):
-            await interaction.response.send_message("Only administrators and authorised settings roles can change presence.", ephemeral=True)
+        if not can_manage_presence(interaction):
+            await interaction.response.send_message("Presence is restricted to the configured bot operator.", ephemeral=True)
             return False
         return await super().interaction_check(interaction)
 
     async def save_presence(self, interaction, **changes):
+        if not can_manage_presence(interaction) or interaction.guild_id != self.guild_id or interaction.user.id != self.user_id:
+            await interaction.response.send_message("Not authorised.", ephemeral=True)
+            return
         # A component interaction must be acknowledged within three seconds.
         # Update the menu immediately, then apply the gateway presence change.
         await interaction.response.defer()
@@ -645,11 +658,14 @@ class PresenceMenu(SubMenu):
 class ColourModal(discord.ui.Modal, title="Embed colour"):
     colour = discord.ui.TextInput(label="Hex colour", placeholder="#B45D1F", min_length=6, max_length=7)
 
-    def __init__(self, guild_id):
+    def __init__(self, guild_id, user_id):
         super().__init__()
-        self.guild_id = guild_id
+        self.guild_id, self.user_id = guild_id, user_id
 
     async def on_submit(self, interaction):
+        if interaction.guild_id != self.guild_id or interaction.user.id != self.user_id or not moderator(interaction):
+            await interaction.response.send_message("Not authorised.", ephemeral=True)
+            return
         import re
         value = str(self.colour.value).strip()
         if not re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
@@ -811,6 +827,10 @@ class GameViewSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"game:
 
     async def callback(self, interaction: discord.Interaction):
         selected = self.item.values[0]
+        allowed = options(interaction)["allowed_channels"]
+        if allowed and interaction.channel_id not in allowed:
+            await interaction.response.send_message("This bot is restricted to other channels.", ephemeral=True)
+            return
         await interaction.response.defer()
         try:
             embed = await build_game_embed(interaction, self.appid, selected)
@@ -874,7 +894,7 @@ async def game_command(
         chosen = view or "ProtonDB"
         embed = await build_game_embed(interaction, resolved.appid, chosen)
         await send_embed(interaction, embed, view=game_view(resolved.appid, chosen, options(interaction)))
-    await run_lookup(interaction, f"/game game={game!r}", handler, public=public_response(interaction, visibility))
+    await run_lookup(interaction, "/game", handler, public=public_response(interaction, visibility))
 
 
 

@@ -9,6 +9,16 @@ import bot as B
 
 
 class Registration(unittest.TestCase):
+    def test_presence_scope(self):
+        from unittest.mock import patch
+        with patch.object(B.config, "MANAGEMENT_GUILD_ID", 123), patch.object(B.config, "MANAGEMENT_USER_ID", 456):
+            self.assertTrue(B.presence_allowed(123, 456))
+            self.assertFalse(B.presence_allowed(999, 456))
+            self.assertFalse(B.presence_allowed(123, 999))
+            self.assertFalse(B.presence_allowed(None, 456))
+        with patch.object(B.config, "MANAGEMENT_GUILD_ID", 0), patch.object(B.config, "MANAGEMENT_USER_ID", 0):
+            self.assertFalse(B.presence_allowed(0, 0))
+
     def test_current_slash_commands(self):
         commands = {command.name: command for command in B.bot.tree.get_commands()}
         self.assertEqual(set(commands), {"game", "ping", "settings"})
