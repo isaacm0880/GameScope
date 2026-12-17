@@ -49,6 +49,8 @@ def _float_env(name: str, default: float, minimum: float = 1.0) -> float:
 # --- Existing settings (unchanged names) -----------------------------------
 TOKEN = os.getenv("DISCORD_TOKEN", "").strip()
 GUILD_ID = os.getenv("DISCORD_GUILD_ID", "").strip()
+MANAGEMENT_GUILD_ID = _int_env("MANAGEMENT_GUILD_ID", 0)
+MANAGEMENT_USER_ID = _int_env("MANAGEMENT_USER_ID", 0)
 CACHE_SECONDS = _int_env("CACHE_SECONDS", 900)
 LOG_LEVEL_NAME = os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO"
 
